@@ -206,25 +206,85 @@ func rateLimitSegment(input *StatusInput) string {
 	}
 
 	var parts []string
-	if rl := input.RateLimits.FiveHour; rl != nil && rl.UsedPercentage >= 50 {
-		color := fgYellow
-		if rl.UsedPercentage >= 80 {
-			color = bold + fgRed
-		}
-		parts = append(parts, fmt.Sprintf("%s5h:%.0f%%%s", color, rl.UsedPercentage, reset))
+	if rl := input.RateLimits.FiveHour; rl != nil && rl.UsedPercentage >= 60 {
+		parts = append(parts, formatRateLimit("5h", rl))
 	}
-	if rl := input.RateLimits.SevenDay; rl != nil && rl.UsedPercentage >= 50 {
-		color := fgYellow
-		if rl.UsedPercentage >= 80 {
-			color = bold + fgRed
-		}
-		parts = append(parts, fmt.Sprintf("%s7d:%.0f%%%s", color, rl.UsedPercentage, reset))
+	if rl := input.RateLimits.SevenDay; rl != nil && rl.UsedPercentage >= 60 {
+		parts = append(parts, formatRateLimit("7d", rl))
 	}
 
 	if len(parts) == 0 {
 		return ""
 	}
 	return strings.Join(parts, " ")
+}
+
+// batteryIcon returns a single nf-md-battery glyph for the given percentage.
+func batteryIcon(pct int) string {
+	// nf-md-battery series: outline(0%), 10, 20, ..., 90, full(100%)
+	switch {
+	case pct >= 100:
+		return "\U000F0079" // nf-md-battery
+	case pct >= 90:
+		return "\U000F0082" // nf-md-battery_90
+	case pct >= 80:
+		return "\U000F0081" // nf-md-battery_80
+	case pct >= 70:
+		return "\U000F0080" // nf-md-battery_70
+	case pct >= 60:
+		return "\U000F007F" // nf-md-battery_60
+	case pct >= 50:
+		return "\U000F007E" // nf-md-battery_50
+	case pct >= 40:
+		return "\U000F007D" // nf-md-battery_40
+	case pct >= 30:
+		return "\U000F007C" // nf-md-battery_30
+	case pct >= 20:
+		return "\U000F007B" // nf-md-battery_20
+	case pct >= 10:
+		return "\U000F007A" // nf-md-battery_10
+	default:
+		return "\U000F008E" // nf-md-battery_outline
+	}
+}
+
+func formatRateLimit(label string, rl *RateLimit) string {
+	pct := int(rl.UsedPercentage)
+
+	color := fgYellow
+	if pct >= 80 {
+		color = bold + fgRed
+	}
+
+	// Base: ⏱ 5h 󰁾
+	seg := color + "\u23F1 " + label + " " + batteryIcon(pct)
+
+	// Show percentage only at >= 80%
+	if pct >= 80 {
+		seg += fmt.Sprintf(" %d%%", pct)
+	}
+
+	// Reset countdown
+	if rl.ResetsAt > 0 {
+		remaining := time.Until(time.Unix(rl.ResetsAt, 0))
+		if remaining > 0 {
+			seg += " \u21BB " + formatDuration(remaining)
+		}
+	}
+
+	return seg + reset
+}
+
+func formatDuration(d time.Duration) string {
+	if d >= time.Hour {
+		h := int(d.Hours())
+		m := int(d.Minutes()) % 60
+		if m == 0 {
+			return fmt.Sprintf("%dh", h)
+		}
+		return fmt.Sprintf("%dh%dm", h, m)
+	}
+	return fmt.Sprintf("%dm", int(d.Minutes()))
 }
 
 func dirSegment(input *StatusInput) string {
